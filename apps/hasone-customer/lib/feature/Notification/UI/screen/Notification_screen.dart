@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:evcharg/app/resource.dart';
 import 'package:evcharg/app/wtext.dart';
+import 'package:evcharg/feature/Booking/charging_language.dart';
 import 'package:evcharg/feature/Notification/UI/controller/notification_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -30,6 +31,14 @@ class _NotificationScreenState extends State<NotificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final useArabic = ChargingLanguageScope.maybeOf(context)?.useArabic ?? false;
+    return Directionality(
+      textDirection: useArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: _buildSettings(useArabic),
+    );
+  }
+
+  Widget _buildSettings(bool useArabic) {
     return Scaffold(
       backgroundColor: R.color.offWhite,
       body: SingleChildScrollView(
@@ -53,21 +62,24 @@ class _NotificationScreenState extends State<NotificationScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        GestureDetector(
-                          onTap: () => Get.back(),
-                          child: Icon(Icons.arrow_back_ios_new, color: R.color.darkNavy, size: 20.sp),
+                        IconButton(
+                          onPressed: () => Get.back(),
+                          tooltip: useArabic ? 'رجوع' : 'Back',
+                          icon: const Icon(Icons.arrow_back_ios_new),
+                          color: R.color.darkNavy,
+                          iconSize: 20.sp,
                         ),
                         Expanded(
                           child: Center(
                             child: WText(
-                              text: 'Notification',
+                              text: useArabic ? 'الإشعارات' : 'Notification',
                               color: R.color.darkNavy,
                               fontSize: 18.sp,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        SizedBox(width: 22.w),
+                        const SizedBox(width: kMinInteractiveDimension),
                       ],
                     ),
                   ),
@@ -88,36 +100,36 @@ class _NotificationScreenState extends State<NotificationScreen> {
               final items = [
                 {
                   'icon': Icons.bolt,
-                  'title': 'Charging Status Alerts',
-                  'subtitle': 'Real-time charging updates',
+                  'title': useArabic ? 'تنبيهات حالة الشحن' : 'Charging Status Alerts',
+                  'subtitle': useArabic ? 'تحديثات الشحن لحظة بلحظة' : 'Real-time charging updates',
                   'key': 'chargingStatusAlerts',
                   'value': s?.chargingStatusAlerts ?? false,
                 },
                 {
                   'icon': Icons.battery_alert_outlined,
-                  'title': 'Low Battery Alerts',
-                  'subtitle': 'Battery level warnings',
+                  'title': useArabic ? 'تنبيهات انخفاض البطارية' : 'Low Battery Alerts',
+                  'subtitle': useArabic ? 'تحذيرات مستوى البطارية' : 'Battery level warnings',
                   'key': 'lowBatteryAlerts',
                   'value': s?.lowBatteryAlerts ?? false,
                 },
                 {
                   'icon': Icons.calendar_today_outlined,
-                  'title': 'Booking Updates',
-                  'subtitle': 'Reservation status updates',
+                  'title': useArabic ? 'تحديثات الحجز' : 'Booking Updates',
+                  'subtitle': useArabic ? 'تحديثات حالة الحجز' : 'Reservation status updates',
                   'key': 'bookingUpdates',
                   'value': s?.bookingUpdates ?? false,
                 },
                 {
                   'icon': Icons.ev_station_outlined,
-                  'title': 'Station Updates',
-                  'subtitle': 'Availability and changes',
+                  'title': useArabic ? 'تحديثات المحطات' : 'Station Updates',
+                  'subtitle': useArabic ? 'التوافر والتغييرات' : 'Availability and changes',
                   'key': 'stationUpdates',
                   'value': s?.stationUpdates ?? false,
                 },
                 {
                   'icon': Icons.payment_outlined,
-                  'title': 'Payment & Session',
-                  'subtitle': 'Payment and usage summary',
+                  'title': useArabic ? 'الدفع والجلسة' : 'Payment & Session',
+                  'subtitle': useArabic ? 'ملخص الدفع والاستخدام' : 'Payment and usage summary',
                   'key': 'paymentAndSession',
                   'value': s?.paymentAndSession ?? false,
                 },

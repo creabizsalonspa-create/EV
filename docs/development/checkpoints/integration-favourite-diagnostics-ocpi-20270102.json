@@ -1,0 +1,38 @@
+{
+  "canonical": "47628b4e7aa02d1ce040415cb5af5998ab6af317",
+  "merges": [
+    {
+      "pr": 947,
+      "source": "d9eaf54fab43f30e74ac9029743e4faa0b059b78",
+      "merge": "1cc01fb613bccbff6b65640f30d049f4cb0eb3e5",
+      "tree": "8ec1c589bc359e5a7eba569567b5e6126892fadd",
+      "checks": [
+        53266888036,
+        53266888041
+      ],
+      "passed_jobs": 8
+    },
+    {
+      "pr": 945,
+      "source": "c6f2d2daf3a58560650a802965be02438cf97b6b",
+      "merge": "b30d6e66b4fd9ee91d0cc836768bdd965cbb52ce",
+      "tree": "771d954a883be95cc91aaf579fc6192fdc6a9156",
+      "checks": [
+        53260752175
+      ],
+      "passed_jobs": 6
+    },
+    {
+      "pr": 946,
+      "source": "f5b41c4d3658278af61868a650ebaaf007d06f21",
+      "merge": "47628b4e7aa02d1ce040415cb5af5998ab6af317",
+      "tree": "98423c99c3344981d0ecba67781dfe597e186f72",
+      "checks": [
+        53260763659
+      ],
+      "passed_jobs": 6
+    }
+  ],
+  "method": "Serialized protected merges. Verified ordered parents and actual trees. The two stale-base source deltas were disjoint from one another and from intervening canonical changes.",
+  "inventory_impact": "No original stages or production acceptance advanced."
+}
