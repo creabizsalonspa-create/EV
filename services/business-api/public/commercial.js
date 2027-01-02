@@ -1955,6 +1955,7 @@ window.createCommercialWorkspace = ({ root, api: clientApi, ui }) => {
         };
         requestForm.addEventListener("input", clearResult);
         requestForm.addEventListener("change", clearResult);
+        window.addEventListener("pagehide", clearResult, { signal: controller.signal });
         document.addEventListener(
             "visibilitychange",
             () => {

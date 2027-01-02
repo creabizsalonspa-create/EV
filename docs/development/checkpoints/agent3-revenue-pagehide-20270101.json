@@ -1,0 +1,96 @@
+{
+  "agent": 3,
+  "requirement_id": "3.6.2",
+  "canonical_branch": "development/fullstack-continuation",
+  "canonical_sha": "30d7b6e502eb1770e06b5fdf784726085091cb72",
+  "candidate_branch": "agent3/revenue-pagehide-3-6-2",
+  "candidate_commit": "6032261b3ec41ef27295c27bb207b6a25d69d59e",
+  "candidate_status": "LOCAL_TESTED_PENDING_PROTECTED_INTEGRATION",
+  "requirement_queue_status": "MERGED_PENDING_EVIDENCE",
+  "implementation": "Clear rendered vendor invoice-cohort totals, daily rows and the private CSV link on pagehide. Invalidate in-flight reads so they cannot repopulate an older page. Allow an explicit fresh read when the workspace returns.",
+  "canonical_blobs": {
+    "services/business-api/public/commercial.js": "8287c51b1210613deb3d6b6a6b7c626d88176925",
+    "tests/commercial-workspace.cjs": "74c47ae36f1fdbf0244164f03992043211e5cfff"
+  },
+  "local_evidence": [
+    "Mounted Node comparison reproduced both lifecycle failures on the exact canonical browser blob. The candidate removed the old report and export, discarded a pending reply and displayed a new report after an explicit refresh.",
+    "Node syntax validation and git diff checks passed.",
+    "Laravel VendorRevenueCohortTest passed 18 tests and 193 assertions with local PHP 8.4 and isolated SQLite.",
+    "Focused Chromium and Laravel regression on disposable loopback SQLite failed on canonical with 81 stale report descendants and passed on the candidate. It covered rendered results, delayed reply suppression and explicit refresh.",
+    "All five adjacent financial periods and recurring-equivalent Node and Chromium tests passed.",
+    "Full unmodified commercial-workspace.cjs passed against exact prepared head 3fddad291c751e7a8d483ebe699ab694e7b31145 on fresh disposable Laravel/SQLite and Chromium. The unchanged protected-read 429 boundary, invoice cohorts, settlement history and private CSV, Arabic RTL in both themes at three widths, and logout privacy passed with mock payments."
+  ],
+  "merged_evidence": [
+    {
+      "pr": 606,
+      "merge_sha": "af4a29d4aeb7e2edc5494142971301e371f1b1ac",
+      "scope": "Immutable journal and receipt reconciliation for invoice cohorts, Arabic iOS simulator and private CSV"
+    },
+    {
+      "pr": 858,
+      "merge_sha": "dc857dcd9de65796129710b5f15a91c7fb8fb32d",
+      "scope": "Tax and commission checks against the frozen quote"
+    },
+    {
+      "pr": 833,
+      "merge_sha": "788b05b222a7812885261238b9f1e1a24cbe1af8",
+      "scope": "Daily net collection trend, with web and native dashboard evidence",
+      "successful_merge_runs": [
+        49174212931,
+        49174212984,
+        49174213044,
+        49174212957
+      ]
+    },
+    {
+      "pr": 873,
+      "merge_sha": "f6b20dc77c72d21dfb5df14db7e7293c84ab3b31",
+      "scope": "Recurring equivalent validation in the web financial analytics report",
+      "successful_merge_runs": [
+        51662667699,
+        51662667664,
+        51662667611
+      ]
+    }
+  ],
+  "open_candidate_evidence": [
+    {
+      "pr": 778,
+      "head": "1faf0c63577b8da6863f505ae99e2dc41bbc3ea3",
+      "scope": "Excess reversal and amount bounds on the adjacent general finance report",
+      "next_action": "Refresh the missing protections against the current finance report and validate the reconciled source."
+    },
+    {
+      "pr": 804,
+      "head": "fb92123494bd21f1b216888cebe19ae520fe4928",
+      "scope": "Journal-to-receipt linkage, chronology and running cash balance on the adjacent general finance report",
+      "next_action": "Reconcile with #778 and preserve the current general report contract. The separate invoice-cohort controller already applies comparable bounds and chronology."
+    }
+  ],
+  "remaining_acceptance": [
+    "Transfer the focused lifecycle change onto the protected branch and obtain its own exact-head Platform validation before serialized integration.",
+    "Reconcile realized operator revenue across Vendor Web, Android and iOS against attributable receipts, refunds, noncash credits, allocations and settlements from an authorized operator fixture or source.",
+    "Obtain independently verified provider and bank reconciliation for production acceptance."
+  ],
+  "connected_verification": {
+    "date": "2027-01-01",
+    "source": "3fddad291c751e7a8d483ebe699ab694e7b31145",
+    "result": "success",
+    "fixture": "A fresh synthetic database used the same explicit Arabic fixture as protected CI. The first local environment omitted that fixture and reached the hidden language switch. The corrected fixture run completed all assertions with normal authentication pacing."
+  },
+  "latest_preflight": {
+    "date": "2027-01-01",
+    "tested_partner_source": "aed06ab07290744b1944958ff3f8f29272bc4da8",
+    "revenue_source": "e594b7afc5c9af11c8d1e5f583af2ec394da6199",
+    "verification": "Exact combined source passed the full connected Laravel and Chromium commercial suite, all 18 Laravel cohort tests, and the combined language and diagnostic browser suites. The full browser test preserved the 429 boundary, verified Arabic RTL in both themes, and recorded only simulated settlements.",
+    "integration_status": "Browser and revenue source changes are disjoint. The prepared revenue branch still awaits its protected workflow."
+  },
+  "current_reconciliation": {
+    "canonical": "841eb1c455021e9d7010220969bafc8a2029be15",
+    "local_candidate": "473b85c0f2bb2e2a90c00aabbfbc12e2194e0ee9",
+    "source_sha": "bc241ca94c4e0a9129db262d1ab9dfe38e969be6",
+    "test_sha": "bd036675d9989f8ecd785da7d91e7d4a2257bc4a",
+    "evidence": "Node syntax and whitespace passed. 55 focused tests with 561 assertions and the entire commercial browser suite passed on disposable loopback Laravel and SQLite. The browser suite used its original rate-limit pacing and mock payments. It exercised pagehide, delayed replies, explicit reload and protected denial after applying the protected #942 date fixture and merged #804 chronology.",
+    "next": "Protected Platform and original operator financial acceptance remain open."
+  }
+}
